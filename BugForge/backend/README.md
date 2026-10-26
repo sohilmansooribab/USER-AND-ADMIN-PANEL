@@ -4,6 +4,20 @@ Production-ready, secure REST API backend for **BugForge** — an inter-college 
 
 ---
 
+## 📚 Project Documentation Hub
+
+In addition to this README, in-depth technical documentation is available in the [`docs/`](./docs) directory:
+
+| Document | File Link | Description |
+| :--- | :--- | :--- |
+| **API Specification** | [docs/api.md](./docs/api.md) | Exhaustive REST API guide with schemas, parameters, response codes, and examples. |
+| **Product Requirements** | [docs/prd.md](./docs/prd.md) | Vision, user personas, system workflows, ER diagrams, and scoring rules. |
+| **Setup & Local Dev** | [docs/setup.md](./docs/setup.md) | Step-by-step local workstation setup, Atlas configuration, seeding, and troubleshooting. |
+| **Deployment Guide** | [docs/deployment.md](./docs/deployment.md) | Production cloud hosting (Render, Docker, VPS, Nginx, PM2, and SSL). |
+| **Testing & Verification** | [docs/test.md](./docs/test.md) | Test suite breakdown, execution guide, and manual end-to-end curl scenarios. |
+
+---
+
 ## 1. Tech Stack
 - **Runtime & Framework**: Node.js (v20+ / v22+), Express.js (ES Modules)
 - **Database**: MongoDB Atlas / local MongoDB with Mongoose ODM
@@ -24,9 +38,15 @@ Production-ready, secure REST API backend for **BugForge** — an inter-college 
 
 ```text
 backend/
+├── docs/                             # In-depth project documentation
+│   ├── api.md                        # Complete API Reference & specifications
+│   ├── prd.md                        # Product Requirements Document & ER model
+│   ├── setup.md                      # Local development setup & database configuration
+│   ├── deployment.md                 # Cloud, Docker & VPS production deployment guide
+│   └── test.md                       # Test suite documentation & verification results
 ├── src/
 │   ├── config/
-│   │   └── db.js                 # Centralized MongoDB connection, graceful shutdown & health
+│   │   └── db.js                     # Centralized MongoDB connection, graceful shutdown & health
 │   ├── controllers/
 │   │   ├── auth.controller.js        # Register, login, getMe, updateProfile
 │   │   ├── student.controller.js     # Student dashboard & participation status
@@ -136,7 +156,7 @@ npm start
 
 ---
 
-## 5. API Reference
+## 5. Complete API Reference
 
 Base Path: `/api`
 
