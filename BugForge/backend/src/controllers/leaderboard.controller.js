@@ -36,7 +36,7 @@ export const getLeaderboard = async (req, res, next) => {
     const scores = await Score.find({ event: targetEventId })
       .sort({ totalScore: -1, lastScoreUpdatedAt: 1 })
       .limit(parseInt(limit, 10))
-      .populate('student', 'name college department avatarUrl');
+      .populate('student', 'name college department avatarUrl teamName registrationId');
 
     // Add 1-based ranks
     let currentUserStanding = null;
@@ -46,6 +46,7 @@ export const getLeaderboard = async (req, res, next) => {
         rank: index + 1,
         studentId: s.student ? s.student._id : null,
         name: s.student ? s.student.name : 'Participant',
+        teamName: s.student ? s.student.teamName || '' : '',
         college: s.student ? s.student.college : '',
         department: s.student ? s.student.department : '',
         avatarUrl: s.student ? s.student.avatarUrl : '',

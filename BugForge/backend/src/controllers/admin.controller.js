@@ -6,12 +6,13 @@ import Submission from '../models/Submission.js';
 import Score from '../models/Score.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { convertToCSV } from '../utils/csvExporter.js';
+import { listConfirmedRegistrations } from '../services/registration.service.js';
 
 /**
  * Recalculate Student Score Record
  * Aggregates all accepted BugReports and Submissions to ensure exact points
  */
-const recalculateStudentScore = async (studentId, eventId) => {
+export const recalculateStudentScore = async (studentId, eventId) => {
   const [acceptedReports, acceptedFixes] = await Promise.all([
     BugReport.find({ student: studentId, event: eventId, status: 'ACCEPTED' }),
     Submission.find({ student: studentId, event: eventId, status: 'ACCEPTED' }),
@@ -62,6 +63,8 @@ export const getDashboardStats = async (req, res, next) => {
       duplicateBugs,
       criticalBugs,
       totalFixes,
+      pendingFixes,
+      acceptedFixes,
     ] = await Promise.all([
       User.countDocuments({ role: 'STUDENT' }),
       Event.countDocuments(),
@@ -73,14 +76,24 @@ export const getDashboardStats = async (req, res, next) => {
       BugReport.countDocuments({ status: 'DUPLICATE' }),
       BugReport.countDocuments({ severity: 'CRITICAL', status: 'ACCEPTED' }),
       Submission.countDocuments(),
+      Submission.countDocuments({ status: { $in: ['PENDING', 'UNDER_REVIEW'] } }),
+      Submission.countDocuments({ status: 'ACCEPTED' }),
     ]);
 
-    // Aggregate total points awarded
-    const pointsAgg = await BugReport.aggregate([
-      { $match: { status: 'ACCEPTED' } },
-      { $group: { _id: null, totalPoints: { $sum: '$awardedPoints' } } },
+    // Aggregate total points awarded from both bugs and fixes
+    const [bugPointsAgg, fixPointsAgg] = await Promise.all([
+      BugReport.aggregate([
+        { $match: { status: 'ACCEPTED' } },
+        { $group: { _id: null, totalPoints: { $sum: '$awardedPoints' } } },
+      ]),
+      Submission.aggregate([
+        { $match: { status: 'ACCEPTED' } },
+        { $group: { _id: null, totalPoints: { $sum: '$awardedPoints' } } },
+      ]),
     ]);
-    const totalAwardedPoints = pointsAgg[0] ? pointsAgg[0].totalPoints : 0;
+
+    const totalAwardedBugPoints = bugPointsAgg[0] ? bugPointsAgg[0].totalPoints : 0;
+    const totalAwardedFixPoints = fixPointsAgg[0] ? fixPointsAgg[0].totalPoints : 0;
 
     return sendSuccess(res, 'Admin dashboard statistics retrieved.', {
       stats: {
@@ -94,7 +107,11 @@ export const getDashboardStats = async (req, res, next) => {
         duplicateBugs,
         criticalBugs,
         totalFixes,
-        totalAwardedPoints,
+        pendingFixes,
+        acceptedFixes,
+        totalAwardedBugPoints,
+        totalAwardedFixPoints,
+        totalAwardedPoints: totalAwardedBugPoints + totalAwardedFixPoints,
       },
     });
   } catch (error) {
@@ -107,7 +124,7 @@ export const getDashboardStats = async (req, res, next) => {
  */
 export const getStudents = async (req, res, next) => {
   try {
-    const { search, college, page = 1, limit = 20, isBlocked } = req.query;
+    const { search, college, teamName, page = 1, limit = 20, isBlocked } = req.query;
 
     const query = { role: 'STUDENT' };
 
@@ -119,11 +136,17 @@ export const getStudents = async (req, res, next) => {
       query.college = { $regex: college, $options: 'i' };
     }
 
+    if (teamName) {
+      query.teamName = { $regex: teamName, $options: 'i' };
+    }
+
     if (search) {
       query.$or = [
         { name: { $regex: search, $options: 'i' } },
         { email: { $regex: search, $options: 'i' } },
         { rollNumber: { $regex: search, $options: 'i' } },
+        { teamName: { $regex: search, $options: 'i' } },
+        { registrationId: { $regex: search, $options: 'i' } },
       ];
     }
 
@@ -162,7 +185,7 @@ export const getStudentById = async (req, res, next) => {
 
     const [bugReports, fixes, scores] = await Promise.all([
       BugReport.find({ student: id }).sort({ createdAt: -1 }).populate('round', 'roundNumber title'),
-      Submission.find({ student: id }).sort({ createdAt: -1 }),
+      Submission.find({ student: id }).sort({ createdAt: -1 }).populate('round', 'roundNumber title'),
       Score.find({ student: id }).populate('event', 'name'),
     ]);
 
@@ -321,7 +344,7 @@ export const getAllBugReports = async (req, res, next) => {
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limitNum)
-        .populate('student', 'name email college rollNumber')
+        .populate('student', 'name email college rollNumber teamName registrationId')
         .populate('round', 'roundNumber title')
         .populate('event', 'name'),
       BugReport.countDocuments(query),
@@ -382,24 +405,165 @@ export const reviewBugReport = async (req, res, next) => {
 };
 
 /**
- * Export Submissions to CSV
+ * View All Round 2 Patch Submissions with Filters
+ */
+export const getAllSubmissions = async (req, res, next) => {
+  try {
+    const { status, eventId, roundId, studentId, search, page = 1, limit = 20 } = req.query;
+
+    const query = {};
+    if (status) query.status = status.toUpperCase();
+    if (eventId) query.event = eventId;
+    if (roundId) query.round = roundId;
+    if (studentId) query.student = studentId;
+
+    if (search) {
+      query.$or = [
+        { title: { $regex: search, $options: 'i' } },
+        { issueId: { $regex: search, $options: 'i' } },
+        { submissionId: { $regex: search, $options: 'i' } },
+      ];
+    }
+
+    const pageNum = Math.max(1, parseInt(page, 10));
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10)));
+    const skip = (pageNum - 1) * limitNum;
+
+    const [submissions, total] = await Promise.all([
+      Submission.find(query)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limitNum)
+        .populate('student', 'name email college rollNumber teamName registrationId')
+        .populate('round', 'roundNumber title')
+        .populate('event', 'name'),
+      Submission.countDocuments(query),
+    ]);
+
+    return sendSuccess(
+      res,
+      'Round 2 patch submissions retrieved.',
+      { submissions },
+      200,
+      { page: pageNum, limit: limitNum, total, pages: Math.ceil(total / limitNum) }
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Review, Evaluate, and Score a Round 2 Patch Submission
+ */
+export const reviewSubmission = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { status, awardedPoints = 0, adminFeedback = '' } = req.body;
+
+    const validStatuses = ['PENDING', 'UNDER_REVIEW', 'ACCEPTED', 'REJECTED'];
+    if (!validStatuses.includes(status)) {
+      return sendError(res, `Invalid status. Must be one of: [${validStatuses.join(', ')}]`, 400);
+    }
+
+    const submission = await Submission.findById(id);
+    if (!submission) {
+      return sendError(res, 'Patch submission not found.', 404);
+    }
+
+    submission.status = status;
+    submission.awardedPoints = status === 'ACCEPTED' ? Math.max(0, parseInt(awardedPoints, 10)) : 0;
+    submission.adminFeedback = adminFeedback.trim();
+    submission.reviewedBy = req.user._id;
+    submission.reviewedAt = new Date();
+
+    await submission.save();
+
+    // Recalculate student score atomically
+    const updatedScore = await recalculateStudentScore(submission.student, submission.event);
+
+    return sendSuccess(res, 'Round 2 patch submission reviewed and score updated.', {
+      submission,
+      studentScore: updatedScore,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * View Verified Registrations from Registration Collection
+ */
+export const getRegistrations = async (req, res, next) => {
+  try {
+    const { search, type, page = 1, limit = 20 } = req.query;
+    const data = await listConfirmedRegistrations({ search, type, page, limit });
+    return sendSuccess(res, 'Confirmed event registrations retrieved.', data, 200, {
+      page: data.page,
+      limit: data.limit,
+      total: data.total,
+      pages: data.pages,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Export Submissions to CSV (Supports Bug Reports and Round 2 Patches)
  */
 export const exportSubmissionsCsv = async (req, res, next) => {
   try {
-    const { eventId } = req.query;
+    const { eventId, type = 'bugs' } = req.query;
+
+    if (type === 'fixes') {
+      const query = {};
+      if (eventId) query.event = eventId;
+
+      const fixes = await Submission.find(query)
+        .sort({ createdAt: -1 })
+        .populate('student', 'name email college rollNumber teamName registrationId')
+        .populate('round', 'roundNumber title');
+
+      const fields = [
+        { label: 'Fix Submission ID', value: 'submissionId' },
+        { label: 'Issue Ref', value: 'issueId' },
+        { label: 'Student Name', value: (f) => (f.student ? f.student.name : '') },
+        { label: 'Student Email', value: (f) => (f.student ? f.student.email : '') },
+        { label: 'Team Name', value: (f) => (f.student ? f.student.teamName || '' : '') },
+        { label: 'Registration ID', value: (f) => (f.student ? f.student.registrationId || '' : '') },
+        { label: 'College', value: (f) => (f.student ? f.student.college : '') },
+        { label: 'Roll Number', value: (f) => (f.student ? f.student.rollNumber : '') },
+        { label: 'Patch Title', value: 'title' },
+        { label: 'Fix Description', value: 'fixDescription' },
+        { label: 'Status', value: 'status' },
+        { label: 'Awarded Points', value: 'awardedPoints' },
+        { label: 'Admin Feedback', value: 'adminFeedback' },
+        { label: 'Submitted At', value: (f) => new Date(f.createdAt).toISOString() },
+      ];
+
+      const csvData = convertToCSV(fixes, fields);
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', 'attachment; filename="bugforge_round2_patches_export.csv"');
+      return res.status(200).send(csvData);
+    }
+
+    // Default: Export Bug Reports
     const query = {};
     if (eventId) query.event = eventId;
 
     const reports = await BugReport.find(query)
       .sort({ createdAt: -1 })
-      .populate('student', 'name email college rollNumber')
+      .populate('student', 'name email college rollNumber teamName registrationId')
       .populate('round', 'roundNumber title');
 
     const fields = [
       { label: 'Report ID', value: 'reportId' },
       { label: 'Student Name', value: (r) => (r.student ? r.student.name : '') },
       { label: 'Student Email', value: (r) => (r.student ? r.student.email : '') },
+      { label: 'Team Name', value: (r) => (r.student ? r.student.teamName || '' : '') },
+      { label: 'Registration ID', value: (r) => (r.student ? r.student.registrationId || '' : '') },
       { label: 'College', value: (r) => (r.student ? r.student.college : '') },
+      { label: 'Roll Number', value: (r) => (r.student ? r.student.rollNumber : '') },
       { label: 'Round', value: (r) => (r.round ? `Round ${r.round.roundNumber}` : '') },
       { label: 'Bug Title', value: 'title' },
       { label: 'Category', value: 'category' },

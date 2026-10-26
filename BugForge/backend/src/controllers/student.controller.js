@@ -3,11 +3,12 @@ import Round from '../models/Round.js';
 import BugReport from '../models/BugReport.js';
 import Submission from '../models/Submission.js';
 import Score from '../models/Score.js';
+import User from '../models/User.js';
 import { sendSuccess } from '../utils/response.js';
 
 /**
  * Get Student Dashboard Overview
- * Returns active event, active rounds, student stats, and recent submissions
+ * Returns active event, active rounds, student stats, recent bug reports, and recent fixes
  */
 export const getDashboard = async (req, res, next) => {
   try {
@@ -46,22 +47,39 @@ export const getDashboard = async (req, res, next) => {
       query.event = currentEvent._id;
     }
 
-    const [totalBugs, pendingBugs, acceptedBugs, rejectedBugs, round2Fixes, recentBugs] = await Promise.all([
+    const [
+      totalBugs,
+      pendingBugs,
+      acceptedBugs,
+      rejectedBugs,
+      round2Fixes,
+      pendingFixes,
+      acceptedFixes,
+      recentBugs,
+      recentFixes,
+      studentUser,
+    ] = await Promise.all([
       BugReport.countDocuments(query),
       BugReport.countDocuments({ ...query, status: { $in: ['PENDING', 'UNDER_REVIEW'] } }),
       BugReport.countDocuments({ ...query, status: 'ACCEPTED' }),
       BugReport.countDocuments({ ...query, status: { $in: ['REJECTED', 'DUPLICATE'] } }),
       Submission.countDocuments({ student: studentId }),
+      Submission.countDocuments({ student: studentId, status: { $in: ['PENDING', 'UNDER_REVIEW'] } }),
+      Submission.countDocuments({ student: studentId, status: 'ACCEPTED' }),
       BugReport.find(query).sort({ createdAt: -1 }).limit(5).populate('round', 'roundNumber title'),
+      Submission.find({ student: studentId }).sort({ createdAt: -1 }).limit(5).populate('round', 'roundNumber title'),
+      User.findById(studentId),
     ]);
 
     const stats = {
       totalSubmissions: totalBugs + round2Fixes,
       bugReportsCount: totalBugs,
       round2FixesCount: round2Fixes,
-      pendingReview: pendingBugs,
-      acceptedCount: acceptedBugs,
+      pendingReview: pendingBugs + pendingFixes,
+      acceptedCount: acceptedBugs + acceptedFixes,
       rejectedCount: rejectedBugs,
+      acceptedBugsCount: acceptedBugs,
+      acceptedFixesCount: acceptedFixes,
       totalScore: studentScore ? studentScore.totalScore : 0,
       leaderboardRank: rank,
     };
@@ -71,7 +89,8 @@ export const getDashboard = async (req, res, next) => {
       rounds,
       stats,
       recentBugs,
-      student: req.user,
+      recentFixes,
+      student: studentUser || req.user,
     });
   } catch (error) {
     next(error);
@@ -86,14 +105,27 @@ export const getParticipationStatus = async (req, res, next) => {
     const studentId = req.user._id;
     const activeEvent = await Event.findOne({ status: 'LIVE' }).sort({ createdAt: -1 });
 
-    const totalSubmissions = await BugReport.countDocuments({ student: studentId });
+    const [totalBugs, totalFixes, student] = await Promise.all([
+      BugReport.countDocuments({ student: studentId }),
+      Submission.countDocuments({ student: studentId }),
+      User.findById(studentId),
+    ]);
+
+    const totalSubmissions = totalBugs + totalFixes;
 
     return sendSuccess(res, 'Participation status retrieved.', {
       isRegistered: true,
       role: req.user.role,
+      registrationId: student?.registrationId || '',
+      teamName: student?.teamName || '',
+      registrationType: student?.registrationType || '',
+      isTeamLeader: student?.isTeamLeader || false,
+      teammate: student?.teammate || null,
       activeEvent: activeEvent ? { id: activeEvent._id, name: activeEvent.name, status: activeEvent.status } : null,
       hasSubmitted: totalSubmissions > 0,
       totalSubmissions,
+      round1BugReportsCount: totalBugs,
+      round2FixesCount: totalFixes,
     });
   } catch (error) {
     next(error);

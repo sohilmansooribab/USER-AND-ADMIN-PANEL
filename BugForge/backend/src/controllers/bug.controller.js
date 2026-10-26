@@ -79,6 +79,8 @@ export const submitBugReport = async (req, res, next) => {
       expectedResult: expectedResult.trim(),
       actualResult: actualResult.trim(),
       screenshot: screenshotData,
+      teamName: req.user?.teamName || '',
+      registrationId: req.user?.registrationId || '',
       status: 'PENDING',
       awardedPoints: 0,
       adminFeedback: '',

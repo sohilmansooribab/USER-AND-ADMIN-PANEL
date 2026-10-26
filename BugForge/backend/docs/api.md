@@ -190,7 +190,95 @@ Authorization: Bearer <your_jwt_token>
   }
   ```
 
-### 4.3 Get Current Profile
+### 4.3 Student Account Activation (from Event Registration)
+* **Endpoint**: `POST /api/auth/activate`
+* **Access**: Public (Rate-limited: 30 requests / 15 mins)
+* **Description**: Securely activates a BugForge student account for participants with a confirmed event registration. Validates official credentials against confirmed registration records in the database. Sets the participant's secure password without exposing plaintext credentials.
+* **Request Body**:
+  ```json
+  {
+    "registrationId": "REG-847291-A4F2",
+    "email": "rahul2410001@akgec.ac.in",
+    "studentNumber": "2410001",
+    "password": "SecureStudentPassword123!"
+  }
+  ```
+* **Validation Rules**:
+  * `registrationId`: Required, format `REG-xxxxxx-XXXX`
+  * `email`: Required, valid AKGEC college email address
+  * `studentNumber`: Required, matches official student number
+  * `password`: Required, minimum 6 characters
+* **Response `201 Created`**:
+  ```json
+  {
+    "success": true,
+    "message": "Student account activated successfully! Welcome to BugForge, Rahul Verma.",
+    "data": {
+      "user": {
+        "id": "671cc81a5f6e8c001234abcd",
+        "name": "Rahul Verma",
+        "email": "rahul2410001@akgec.ac.in",
+        "role": "STUDENT",
+        "college": "AKGEC",
+        "department": "Computer Science & Engineering",
+        "rollNumber": "2410001",
+        "phone": "9876543210",
+        "registrationId": "REG-847291-A4F2",
+        "registrationType": "team",
+        "teamName": "CyberKnights",
+        "isTeamLeader": true,
+        "teammate": {
+          "name": "Amit Sharma",
+          "email": "amit2410002@akgec.ac.in",
+          "studentNumber": "2410002"
+        },
+        "createdAt": "2026-10-26T10:05:00.000Z"
+      },
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+    }
+  }
+  ```
+
+### 4.4 Verify Registration Status (Read-Only Status Check)
+* **Endpoint**: `POST /api/auth/verify-registration`
+* **Access**: Public (Rate-limited: 30 requests / 15 mins)
+* **Description**: Verifies whether an official event registration exists in the database and returns sanitized, masked metadata before the student activates their account.
+* **Request Body**:
+  ```json
+  {
+    "registrationId": "REG-847291-A4F2",
+    "email": "rahul2410001@akgec.ac.in",
+    "studentNumber": "2410001"
+  }
+  ```
+* **Response `200 OK`**:
+  ```json
+  {
+    "success": true,
+    "message": "Registration details verified successfully.",
+    "data": {
+      "registrationId": "REG-847291-A4F2",
+      "registrationType": "team",
+      "teamName": "CyberKnights",
+      "registrationStatus": "confirmed",
+      "participant": {
+        "fullName": "Rahul Verma",
+        "collegeEmail": "rahul2410001@akgec.ac.in",
+        "studentNumber": "2410001",
+        "branch": "Computer Science & Engineering",
+        "isLeader": true,
+        "maskedPhone": "******3210"
+      },
+      "teammate": {
+        "name": "Amit Sharma",
+        "branch": "Information Technology"
+      },
+      "isAlreadyActivated": false
+    }
+  }
+  ```
+
+### 4.5 Get Current Profile
 * **Endpoint**: `GET /api/auth/me`
 * **Access**: Authenticated (`STUDENT` or `ADMIN`)
 * **Headers**: `Authorization: Bearer <token>`
@@ -207,6 +295,8 @@ Authorization: Bearer <your_jwt_token>
         "role": "STUDENT",
         "college": "National Institute of Technology",
         "department": "Computer Science & Engineering",
+        "teamName": "CyberKnights",
+        "registrationId": "REG-847291-A4F2",
         "bio": "Web Security Enthusiast",
         "githubUsername": "sohil-dev"
       }
@@ -214,7 +304,7 @@ Authorization: Bearer <your_jwt_token>
   }
   ```
 
-### 4.4 Update Profile
+### 4.6 Update Profile
 * **Endpoint**: `PATCH /api/auth/me`
 * **Access**: Authenticated
 * **Allowed Fields**: `name`, `college`, `department`, `yearOfStudy`, `rollNumber`, `phone`, `bio`, `githubUsername`, `avatarUrl`. (Note: `role`, `email`, and `password` cannot be altered through this endpoint).
@@ -425,6 +515,13 @@ Authorization: Bearer <your_jwt_token>
   * `evidence`: File (Optional verification screenshot/log)
 * **Response `201 Created`**: Returns created `Submission` record with status `PENDING`.
 
+### 7.4 Get Authenticated Student Patch Submissions
+* **Endpoint**: `GET /api/rounds/my-patches`
+* **Access**: Authenticated
+* **Description**: Returns all Round 2 code fix submissions created by the authenticated student.
+* **Query Parameters**: `status`, `roundId`
+* **Response `200 OK`**: Array of personal patch submissions with review statuses and feedback.
+
 ---
 
 ## 8. Leaderboard Endpoint (`/api/leaderboard`)
@@ -575,16 +672,45 @@ Authorization: Bearer <your_jwt_token>
   }
   ```
 
-### 9.8 Export Submissions to CSV
+### 9.8 View Round 2 Patch Submissions
+* **Endpoint**: `GET /api/admin/submissions`
+* **Access**: `ADMIN`
+* **Query Parameters**: `status`, `eventId`, `roundId`, `studentId`, `search`, `page`, `limit`
+* **Response `200 OK`**: Paginated Round 2 patch submissions across all students.
+
+### 9.9 Review Round 2 Patch Submission
+* **Endpoint**: `PATCH /api/admin/submissions/:id/review`
+* **Access**: `ADMIN`
+* **Description**: Evaluates a Round 2 patch submission, sets status, awards points, and atomically recalculates the student's total event score.
+* **Request Body**:
+  ```json
+  {
+    "status": "ACCEPTED",
+    "awardedPoints": 80,
+    "adminFeedback": "Correct remediation verified. Input sanitized and CSRF protection confirmed."
+  }
+  ```
+* **Allowed Statuses**: `PENDING`, `UNDER_REVIEW`, `ACCEPTED`, `REJECTED`
+* **Response `200 OK`**: Returns evaluated submission and updated studentScore record.
+
+### 9.10 View Confirmed Registrations
+* **Endpoint**: `GET /api/admin/registrations`
+* **Access**: `ADMIN`
+* **Query Parameters**: `search`, `type` (`solo` | `team`), `page`, `limit`
+* **Response `200 OK`**: Paginated confirmed registrations from the event registration collection.
+
+### 9.11 Export Submissions to CSV
 * **Endpoint**: `GET /api/admin/export/csv`
 * **Access**: `ADMIN`
-* **Query Parameters**: `eventId` (optional)
+* **Query Parameters**:
+  * `eventId`: ObjectId (Optional)
+  * `type`: `"bugs"` (default) or `"fixes"` (Round 2 code patches)
 * **Response Headers**:
   ```http
   Content-Type: text/csv
   Content-Disposition: attachment; filename="bugforge_submissions_export.csv"
   ```
-* **Response Body**: Comma-separated spreadsheet with Report ID, Student Name, Email, College, Round, Bug Title, Category, Severity, Status, Points, Feedback, and Timestamps.
+* **Response Body**: Comma-separated spreadsheet with Report/Submission ID, Student Name, Email, Team Name, Registration ID, College, Roll Number, Title, Status, Awarded Points, Admin Feedback, and Timestamps.
 
 ---
 

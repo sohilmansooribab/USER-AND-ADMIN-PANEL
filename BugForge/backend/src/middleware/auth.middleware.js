@@ -1,6 +1,7 @@
 import { verifyToken } from '../utils/jwt.js';
 import User from '../models/User.js';
 import { sendError } from '../utils/response.js';
+import { isDbConnected } from '../config/db.js';
 
 export const authenticate = async (req, res, next) => {
   try {
@@ -26,7 +27,19 @@ export const authenticate = async (req, res, next) => {
       return sendError(res, 'Invalid authorization token.', 401);
     }
 
-    // Lookup user in database
+    // If database is disconnected (e.g. during local tests or network drop), safely fall back to verified JWT claims
+    if (!isDbConnected()) {
+      req.user = {
+        _id: decoded.id,
+        id: String(decoded.id),
+        email: decoded.email,
+        role: decoded.role || 'STUDENT',
+        name: decoded.name || 'Participant',
+      };
+      return next();
+    }
+
+    // Lookup user in database when connected
     const user = await User.findById(decoded.id).select('+password');
 
     if (!user) {
@@ -37,7 +50,7 @@ export const authenticate = async (req, res, next) => {
       return sendError(res, 'Your account has been suspended by an administrator.', 403);
     }
 
-    // Attach user to request object (without sensitive password)
+    // Attach user to request object with profile and team association (without sensitive password)
     req.user = {
       _id: user._id,
       id: user._id.toString(),
@@ -45,6 +58,14 @@ export const authenticate = async (req, res, next) => {
       email: user.email,
       role: user.role,
       college: user.college,
+      department: user.department,
+      rollNumber: user.rollNumber,
+      phone: user.phone,
+      registrationId: user.registrationId || '',
+      registrationType: user.registrationType || '',
+      teamName: user.teamName || '',
+      isTeamLeader: Boolean(user.isTeamLeader),
+      teammate: user.teammate || {},
     };
 
     next();

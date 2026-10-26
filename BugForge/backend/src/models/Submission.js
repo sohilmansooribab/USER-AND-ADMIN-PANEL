@@ -25,6 +25,18 @@ const SubmissionSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    teamName: {
+      type: String,
+      trim: true,
+      default: '',
+      index: true,
+    },
+    registrationId: {
+      type: String,
+      trim: true,
+      default: '',
+      index: true,
+    },
     issueId: {
       type: String,
       required: [true, 'Issue reference ID is required'],

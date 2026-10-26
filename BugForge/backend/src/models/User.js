@@ -50,6 +50,12 @@ const UserSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    studentNumber: {
+      type: String,
+      trim: true,
+      default: '',
+      index: true,
+    },
     phone: {
       type: String,
       trim: true,
@@ -73,6 +79,42 @@ const UserSchema = new mongoose.Schema(
     isBlocked: {
       type: Boolean,
       default: false,
+    },
+    registrationId: {
+      type: String,
+      trim: true,
+      default: '',
+      index: true,
+    },
+    registrationType: {
+      type: String,
+      enum: ['solo', 'team', 'individual', ''],
+      default: '',
+    },
+    teamName: {
+      type: String,
+      trim: true,
+      default: '',
+      index: true,
+    },
+    isTeamLeader: {
+      type: Boolean,
+      default: false,
+    },
+    teammate: {
+      name: { type: String, default: '' },
+      email: { type: String, default: '' },
+      studentNumber: { type: String, default: '' },
+    },
+    residence: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    gender: {
+      type: String,
+      trim: true,
+      default: '',
     },
   },
   {

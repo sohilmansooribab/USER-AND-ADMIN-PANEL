@@ -11,6 +11,9 @@ import {
   updateRound,
   getAllBugReports,
   reviewBugReport,
+  getAllSubmissions,
+  reviewSubmission,
+  getRegistrations,
   exportSubmissionsCsv,
 } from '../controllers/admin.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
@@ -28,6 +31,9 @@ router.get('/dashboard', getDashboardStats);
 // Students Management
 router.get('/students', getStudents);
 router.get('/students/:id', getStudentById);
+
+// Verified Registrations from Event Registration System
+router.get('/registrations', getRegistrations);
 
 // Events Management
 router.get('/events', getEvents);
@@ -52,7 +58,7 @@ router.post(
 );
 router.patch('/rounds/:id', updateRound);
 
-// Bug Submissions & Reviews
+// Round 1 Bug Submissions & Reviews
 router.get('/bugs', getAllBugReports);
 router.patch(
   '/bugs/:id/review',
@@ -67,7 +73,22 @@ router.patch(
   reviewBugReport
 );
 
-// CSV Export
+// Round 2 Patch Submissions & Reviews
+router.get('/submissions', getAllSubmissions);
+router.patch(
+  '/submissions/:id/review',
+  [
+    body('status')
+      .isIn(['PENDING', 'UNDER_REVIEW', 'ACCEPTED', 'REJECTED'])
+      .withMessage('Valid status required: PENDING, UNDER_REVIEW, ACCEPTED, REJECTED'),
+    body('awardedPoints').optional().isInt({ min: 0 }).withMessage('Awarded points must be non-negative integer'),
+    body('adminFeedback').optional().trim(),
+    validate,
+  ],
+  reviewSubmission
+);
+
+// CSV Export (Bug Reports or Round 2 Patches)
 router.get('/export/csv', exportSubmissionsCsv);
 
 export default router;

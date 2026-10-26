@@ -25,6 +25,18 @@ const BugReportSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    teamName: {
+      type: String,
+      trim: true,
+      default: '',
+      index: true,
+    },
+    registrationId: {
+      type: String,
+      trim: true,
+      default: '',
+      index: true,
+    },
     title: {
       type: String,
       required: [true, 'Bug title is required'],

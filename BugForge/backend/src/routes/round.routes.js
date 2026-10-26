@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { body } from 'express-validator';
-import { getActiveRounds, getRoundDetails, submitRound2Patch } from '../controllers/round.controller.js';
+import {
+  getActiveRounds,
+  getRoundDetails,
+  submitRound2Patch,
+  getMyPatches,
+} from '../controllers/round.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { uploadScreenshot } from '../middleware/upload.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
@@ -17,6 +22,7 @@ const patchValidation = [
 ];
 
 router.get('/', authenticate, getActiveRounds);
+router.get('/my-patches', authenticate, getMyPatches);
 router.get('/:id', authenticate, getRoundDetails);
 router.post('/patch', authenticate, uploadScreenshot.single('evidence'), patchValidation, submitRound2Patch);
 
