@@ -64,7 +64,21 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 const uploadPath = path.resolve(__dirname, '../uploads');
 app.use('/uploads', express.static(uploadPath));
 
-// 5. Health Check Endpoints
+// 5. Root & Health Check Endpoints
+app.get('/', (req, res) => {
+  return res.status(200).json({
+    success: true,
+    message: 'BugForge Security Backend API Server is active.',
+    version: '1.0.0',
+    docs: '/api/health',
+    endpoints: {
+      health: 'http://localhost:5000/api/health',
+      dbHealth: 'http://localhost:5000/api/health/db',
+      leaderboard: 'http://localhost:5000/api/leaderboard',
+    },
+  });
+});
+
 app.get('/api/health', (req, res) => {
   return res.status(200).json({
     status: 'UP',

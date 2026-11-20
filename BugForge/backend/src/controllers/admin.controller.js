@@ -6,7 +6,7 @@ import Submission from '../models/Submission.js';
 import Score from '../models/Score.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { convertToCSV } from '../utils/csvExporter.js';
-import { listConfirmedRegistrations } from '../services/registration.service.js';
+import { listConfirmedRegistrations } from '../services/registration.service.js'; 
 
 /**
  * Recalculate Student Score Record
